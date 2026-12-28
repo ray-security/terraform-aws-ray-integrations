@@ -351,6 +351,7 @@ run "vault_only" {
           "oidc.raysecurity.io/v1/identity/oidc:aud" = "raysecurity-aws"
           "aws:RequestTag/wiper"                     = ["wiper-a", "wiper-b"]
         }
+        "ForAllValues:StringEquals" = { "aws:TagKeys" = "wiper" }
       }
     }]
     error_message = "Vault-only trust must be exactly the web identity statement"

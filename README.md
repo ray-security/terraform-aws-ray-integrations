@@ -226,14 +226,16 @@ to every bucket; `s3_bucket_names` only sets what Ray Security reads.
 
 The roles can also trust short-lived tokens that Ray Security's Vault signs, one name per Ray Security wiper
 (scanner). AWS checks the token with Vault's public keys, so no key or External ID is stored for this login.
+This needs module version 1.4 or later: raise `version` in `main.tf`, then run `terraform init -upgrade`.
 Copy the values from the setup screen:
 
 ```hcl
 module "ray_security" {
-  # source, version and account_id as in step 4
+  # source and account_id as in step 4
+  version = "~> 1.4"
 
   wiper_names = ["REPLACE_WITH_WIPER_NAME"]   # every wiper the setup screen lists
-  external_id = "REPLACE_ME"                  # keeps the current login as well; remove to trust only Vault
+  external_id = "REPLACE_ME"                  # keeps the current login as well
 
   # Only if the setup screen shows other values:
   # vault_issuer_url = "https://oidc.raysecurity.io/v1/identity/oidc"
@@ -241,9 +243,12 @@ module "ray_security" {
 }
 ```
 
+- Keep `external_id` until Ray Security confirms that your scans log in through Vault. Removing it turns the
+  current login off.
 - The module creates an IAM OIDC provider for the issuer URL. AWS allows one per URL in an account. If the
   account already has it, for example from another copy of this module, set `reuse_vault_oidc_provider = true`.
-  That provider must list the audience, and removing it breaks every role that trusts it.
+  That provider must exist before you apply, so apply the copy that creates it first. It must list the audience.
+  Removing it breaks every role that trusts it, also when `terraform destroy` or an empty `wiper_names` does so.
   Set it only for a provider made elsewhere: turning it on for the one this configuration created deletes it.
 - A role accepts a token only if both the audience and the wiper name match. Apply again when the list of
   wipers changes.
@@ -280,7 +285,7 @@ terraform destroy
 | `vault_audience` | audience of the Vault tokens | `raysecurity-aws` |
 | `reuse_vault_oidc_provider` | use the OIDC provider the account already has for the issuer URL | `false` |
 | `account_id` | account this configuration is for; plan fails under other credentials | `null` (no check) |
-| `trusted_account_arn` | AWS principal allowed to assume the roles; change only if the setup screen shows another | `arn:aws:iam::992382604000:root` |
+| `trusted_account_arn` | AWS principal allowed to assume the roles, used only with `external_id`; change only if the setup screen shows another | `arn:aws:iam::992382604000:root` |
 | `enable_s3` | create the S3 scanning role | `true` |
 | `role_name` | name of the S3 scanning role | `RaySecurityRole` |
 | `s3_bucket_names` | buckets Ray Security may read; empty = all | `[]` |

@@ -8,7 +8,7 @@ resource "aws_iam_role" "this" {
 
 data "aws_iam_policy_document" "trust" {
   dynamic "statement" {
-    for_each = var.external_id == null ? [] : [var.external_id]
+    for_each = var.external_id[*]
 
     content {
       effect = "Allow"
@@ -51,6 +51,12 @@ data "aws_iam_policy_document" "trust" {
         test     = "StringEquals"
         variable = "aws:RequestTag/wiper"
         values   = var.wiper_names
+      }
+
+      condition {
+        test     = "ForAllValues:StringEquals"
+        variable = "aws:TagKeys"
+        values   = ["wiper"]
       }
     }
   }

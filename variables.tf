@@ -63,7 +63,7 @@ variable "account_id" {
 }
 
 variable "trusted_account_arn" {
-  description = "AWS principal allowed to assume the roles. Change it only if the setup screen shows a different trusted principal"
+  description = "AWS principal allowed to assume the roles. Used only with external_id. Change it only if the setup screen shows a different trusted principal"
   type        = string
   default     = "arn:aws:iam::992382604000:root"
 }
