@@ -309,3 +309,182 @@ run "remediation_keeps_headroom_under_the_iam_size_limit" {
 
   expect_failures = [aws_iam_role_policy.remediation]
 }
+
+run "no_vault_login_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(aws_iam_openid_connect_provider.vault) == 0 && length(data.aws_iam_openid_connect_provider.vault) == 0
+    error_message = "without wiper_names the module must not create or read an OIDC provider"
+  }
+
+  assert {
+    condition     = length(jsondecode(module.role[0].assume_role_policy).Statement) == 1
+    error_message = "without wiper_names the trust policy must hold only the Ray AWS account"
+  }
+}
+
+run "vault_only" {
+  command = plan
+
+  override_resource {
+    target          = aws_iam_openid_connect_provider.vault
+    override_during = plan
+    values = {
+      arn = "arn:aws:iam::123456789012:oidc-provider/oidc.raysecurity.io/v1/identity/oidc"
+    }
+  }
+
+  variables {
+    external_id            = null
+    wiper_names            = ["wiper-a", "wiper-b"]
+    enable_identity_center = true
+  }
+
+  assert {
+    condition = jsondecode(module.role[0].assume_role_policy).Statement == [{
+      Effect    = "Allow"
+      Action    = ["sts:TagSession", "sts:AssumeRoleWithWebIdentity"]
+      Principal = { Federated = "arn:aws:iam::123456789012:oidc-provider/oidc.raysecurity.io/v1/identity/oidc" }
+      Condition = {
+        StringEquals = {
+          "oidc.raysecurity.io/v1/identity/oidc:aud" = "raysecurity-aws"
+          "aws:RequestTag/wiper"                     = ["wiper-a", "wiper-b"]
+        }
+      }
+    }]
+    error_message = "Vault-only trust must be exactly the web identity statement"
+  }
+
+  assert {
+    condition     = module.identity_center_role[0].assume_role_policy == module.role[0].assume_role_policy
+    error_message = "the Identity Center role must get the same trust"
+  }
+
+  assert {
+    condition     = aws_iam_openid_connect_provider.vault[0].url == "https://oidc.raysecurity.io/v1/identity/oidc" && aws_iam_openid_connect_provider.vault[0].client_id_list == toset(["raysecurity-aws"])
+    error_message = "the provider must use the issuer URL and audience"
+  }
+}
+
+run "both_logins" {
+  command = plan
+
+  override_resource {
+    target          = aws_iam_openid_connect_provider.vault
+    override_during = plan
+    values = {
+      arn = "arn:aws:iam::123456789012:oidc-provider/issuer.example.com/v1/identity/oidc"
+    }
+  }
+
+  variables {
+    wiper_names      = ["wiper-a"]
+    vault_issuer_url = "https://issuer.example.com/v1/identity/oidc"
+  }
+
+  assert {
+    condition     = [for s in jsondecode(module.role[0].assume_role_policy).Statement : keys(s.Principal)[0]] == ["AWS", "Federated"]
+    error_message = "the role must trust both the Ray AWS account and Vault"
+  }
+
+  assert {
+    condition     = jsondecode(module.role[0].assume_role_policy).Statement[1].Condition.StringEquals["issuer.example.com/v1/identity/oidc:aud"] == "raysecurity-aws"
+    error_message = "the audience condition key must follow vault_issuer_url"
+  }
+}
+
+run "reuses_the_existing_provider" {
+  command = plan
+
+  override_data {
+    target = data.aws_iam_openid_connect_provider.vault
+    values = {
+      arn            = "arn:aws:iam::123456789012:oidc-provider/oidc.raysecurity.io/v1/identity/oidc"
+      client_id_list = ["raysecurity-aws"]
+    }
+  }
+
+  variables {
+    wiper_names               = ["wiper-a"]
+    reuse_vault_oidc_provider = true
+  }
+
+  assert {
+    condition     = length(aws_iam_openid_connect_provider.vault) == 0
+    error_message = "reuse must not create a provider"
+  }
+
+  assert {
+    condition     = jsondecode(module.role[0].assume_role_policy).Statement[1].Principal.Federated == "arn:aws:iam::123456789012:oidc-provider/oidc.raysecurity.io/v1/identity/oidc"
+    error_message = "the role must trust the existing provider"
+  }
+}
+
+run "reused_provider_needs_the_audience" {
+  command = plan
+
+  override_data {
+    target = data.aws_iam_openid_connect_provider.vault
+    values = {
+      client_id_list = ["sts.amazonaws.com"]
+    }
+  }
+
+  variables {
+    wiper_names               = ["wiper-a"]
+    reuse_vault_oidc_provider = true
+  }
+
+  expect_failures = [data.aws_iam_openid_connect_provider.vault]
+}
+
+run "trusting_nobody_fails" {
+  command = plan
+
+  variables {
+    external_id = null
+  }
+
+  expect_failures = [var.external_id]
+}
+
+run "wiper_name_empty_refused" {
+  command = plan
+
+  variables {
+    wiper_names = [""]
+  }
+
+  expect_failures = [var.wiper_names]
+}
+
+run "wiper_name_star_refused" {
+  command = plan
+
+  variables {
+    wiper_names = ["wiper-*"]
+  }
+
+  expect_failures = [var.wiper_names]
+}
+
+run "wiper_name_question_mark_refused" {
+  command = plan
+
+  variables {
+    wiper_names = ["wiper-?"]
+  }
+
+  expect_failures = [var.wiper_names]
+}
+
+run "wiper_name_probe_refused" {
+  command = plan
+
+  variables {
+    wiper_names = ["__probe__"]
+  }
+
+  expect_failures = [var.wiper_names]
+}

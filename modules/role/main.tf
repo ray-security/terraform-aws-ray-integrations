@@ -7,20 +7,51 @@ resource "aws_iam_role" "this" {
 }
 
 data "aws_iam_policy_document" "trust" {
-  statement {
-    effect = "Allow"
+  dynamic "statement" {
+    for_each = var.external_id == null ? [] : [var.external_id]
 
-    principals {
-      type        = "AWS"
-      identifiers = [var.trusted_account_arn]
+    content {
+      effect = "Allow"
+
+      principals {
+        type        = "AWS"
+        identifiers = [var.trusted_account_arn]
+      }
+
+      actions = ["sts:AssumeRole"]
+
+      condition {
+        test     = "StringEquals"
+        variable = "sts:ExternalId"
+        values   = [statement.value]
+      }
     }
+  }
 
-    actions = ["sts:AssumeRole"]
+  dynamic "statement" {
+    for_each = length(var.wiper_names) > 0 ? [trimprefix(var.vault_issuer_url, "https://")] : []
 
-    condition {
-      test     = "StringEquals"
-      variable = "sts:ExternalId"
-      values   = [var.external_id]
+    content {
+      effect = "Allow"
+
+      principals {
+        type        = "Federated"
+        identifiers = [var.oidc_provider_arn]
+      }
+
+      actions = ["sts:AssumeRoleWithWebIdentity", "sts:TagSession"]
+
+      condition {
+        test     = "StringEquals"
+        variable = "${statement.value}:aud"
+        values   = [var.vault_audience]
+      }
+
+      condition {
+        test     = "StringEquals"
+        variable = "aws:RequestTag/wiper"
+        values   = var.wiper_names
+      }
     }
   }
 }
