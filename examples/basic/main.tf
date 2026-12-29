@@ -1,6 +1,4 @@
-# Ray Security AWS integration.
-# Edit the REPLACE_ME value, then run: terraform init && terraform apply
-# See ../../README.md for the step-by-step guide.
+# Copy this file into an empty folder, or take the filled-in one from the Ray Security setup screen.
 
 terraform {
   required_version = ">= 1.11.0"
@@ -11,9 +9,8 @@ provider "aws" {
 }
 
 module "ray_security" {
-  # Downloaded this repository? Keep "../../".
-  # Writing your own main.tf? Use source = "ray-security/ray-integrations/aws" and version = "~> 1.2".
-  source = "../../"
+  source  = "ray-security/ray-integrations/aws"
+  version = "~> 1.2"
 
   # ---------- Required ----------
 

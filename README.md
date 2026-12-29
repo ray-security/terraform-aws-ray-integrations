@@ -132,8 +132,8 @@ module "ray_security" {
 Both account lines stop Terraform when you are signed in to a different account, before it changes anything.
 `allowed_account_ids` stops it earliest; `account_id` also names the account in the error.
 
-Downloaded this repository instead? Use [`examples/basic/main.tf`](examples/basic/main.tf): edit `REPLACE_ME`
-and run the commands below in that folder.
+[`examples/basic/main.tf`](examples/basic/main.tf) is a shorter file to copy, without the state block and the account
+checks.
 
 ## Step 5 — Apply
 
