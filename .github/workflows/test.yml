@@ -2,6 +2,7 @@ name: Test
 
 on:
   pull_request:
+  workflow_call:
   push:
     branches: [main]
 
@@ -33,6 +34,9 @@ jobs:
 
       - name: Validate
         run: |
+          # The example names the published module, so point it at this commit
+          sed -i -E -e 's|"ray-security/ray-integrations/[a-z]+"|"../../"|' -e '/^  version += /d' examples/basic/main.tf
+          grep -q 'source *= "../../"' examples/basic/main.tf
           for dir in . examples/basic; do
             terraform -chdir="$dir" init -backend=false -input=false
             terraform -chdir="$dir" validate
