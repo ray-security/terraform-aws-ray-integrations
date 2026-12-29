@@ -1,12 +1,54 @@
 variable "external_id" {
-  description = "External ID shown on the Ray Security S3 setup screen. Ray Security can assume the roles only when it presents it"
+  description = "External ID shown on the Ray Security S3 setup screen. When set, the Ray Security AWS account can assume the roles, and only when it presents it"
   type        = string
+  default     = null
+
+  validation {
+    condition     = var.external_id == null ? true : length(var.external_id) >= 2 && length(var.external_id) <= 1224 && can(regex("^[\\w+=,.@:/-]+$", var.external_id))
+    error_message = "external_id must be the External ID shown on the Ray Security S3 setup screen (2-1224 characters of letters, digits and _+=,.@:/-)."
+  }
+
+  validation {
+    condition     = var.external_id != null || length(var.wiper_names) > 0
+    error_message = "The roles would trust nobody: set external_id, wiper_names, or both."
+  }
+}
+
+variable "wiper_names" {
+  description = "Wiper names shown on the Ray Security setup screen. When set, the roles trust tokens that Ray Security's Vault signs for these wipers"
+  type        = list(string)
+  default     = []
   nullable    = false
 
   validation {
-    condition     = length(var.external_id) >= 2 && length(var.external_id) <= 1224 && can(regex("^[\\w+=,.@:/-]+$", var.external_id))
-    error_message = "external_id must be the External ID shown on the Ray Security S3 setup screen (2-1224 characters of letters, digits and _+=,.@:/-)."
+    condition     = alltrue([for name in var.wiper_names : can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name))])
+    error_message = "wiper_names takes exact wiper names: 1-63 lowercase letters, digits and hyphens, no wildcards."
   }
+}
+
+variable "vault_issuer_url" {
+  description = "Issuer URL of Ray Security's Vault. Change it only if the setup screen shows a different one"
+  type        = string
+  default     = "https://oidc.raysecurity.io/v1/identity/oidc"
+  nullable    = false
+
+  validation {
+    condition     = startswith(var.vault_issuer_url, "https://") && !endswith(var.vault_issuer_url, "/")
+    error_message = "vault_issuer_url must start with https:// and have no trailing slash."
+  }
+}
+
+variable "vault_audience" {
+  description = "Audience of the Vault tokens. Change it only if the setup screen shows a different one"
+  type        = string
+  default     = "raysecurity-aws"
+  nullable    = false
+}
+
+variable "reuse_vault_oidc_provider" {
+  description = "Use the OIDC provider for vault_issuer_url that this AWS account already has, instead of creating one"
+  type        = bool
+  default     = false
 }
 
 variable "account_id" {
@@ -21,7 +63,7 @@ variable "account_id" {
 }
 
 variable "trusted_account_arn" {
-  description = "AWS principal allowed to assume the roles. Change it only if the setup screen shows a different trusted principal"
+  description = "AWS principal allowed to assume the roles. Used only with external_id. Change it only if the setup screen shows a different trusted principal"
   type        = string
   default     = "arn:aws:iam::992382604000:root"
 }

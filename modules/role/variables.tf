@@ -14,8 +14,38 @@ variable "trusted_account_arn" {
 }
 
 variable "external_id" {
-  description = "External ID the Ray Security AWS account must present to assume the role"
+  description = "External ID the Ray Security AWS account must present to assume the role. Null means that account is not trusted"
   type        = string
+  default     = null
+
+  validation {
+    condition     = var.external_id != null || length(var.wiper_names) > 0
+    error_message = "The role would trust nobody: set external_id, wiper_names, or both."
+  }
+}
+
+variable "wiper_names" {
+  description = "Wiper names whose Vault tokens may assume the role. Empty means no Vault login"
+  type        = list(string)
+  default     = []
+}
+
+variable "oidc_provider_arn" {
+  description = "ARN of the IAM OIDC provider for the Vault issuer; required with wiper_names"
+  type        = string
+  default     = null
+}
+
+variable "vault_issuer_url" {
+  description = "Issuer URL of the Vault that signs the tokens; required with wiper_names"
+  type        = string
+  default     = null
+}
+
+variable "vault_audience" {
+  description = "Audience of the Vault tokens; required with wiper_names"
+  type        = string
+  default     = null
 }
 
 variable "tags" {

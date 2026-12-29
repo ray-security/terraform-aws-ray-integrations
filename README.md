@@ -2,8 +2,9 @@
 
 Creates the IAM roles Ray Security uses to scan your AWS accounts, read-only unless you set `enable_remediation`
 ([Remediation actions](#remediation-actions)). You run it with your own AWS
-credentials; Ray Security never receives them. Each role trusts the Ray Security AWS account only when it
-presents your **External ID**, shown on the Ray Security S3 setup screen.
+credentials; Ray Security never receives them. With `external_id` set, each role trusts the Ray Security AWS
+account only when it presents your **External ID**, shown on the Ray Security S3 setup screen. A second login,
+[Ray Security's Vault](#login-with-ray-securitys-vault), is not available in production yet.
 
 | Part | Where you apply it | What Ray Security reads |
 |---|---|---|
@@ -219,6 +220,39 @@ to every bucket; `s3_bucket_names` only sets what Ray Security reads.
 - A service control policy or bucket policy that denies these actions still wins, and the action fails with
   `AccessDenied`.
 
+## Login with Ray Security's Vault
+
+**Not available in production yet.** Use it only when the setup screen shows you the Vault values.
+
+The roles can also trust short-lived tokens that Ray Security's Vault signs, one name per Ray Security wiper
+(scanner). AWS checks the token with Vault's public keys, so no key or External ID is stored for this login.
+This needs module version 1.4 or later: raise `version` in `main.tf`, then run `terraform init -upgrade`.
+Copy the values from the setup screen:
+
+```hcl
+module "ray_security" {
+  # source and account_id as in step 4
+  version = "~> 1.4"
+
+  wiper_names = ["REPLACE_WITH_WIPER_NAME"]   # every wiper the setup screen lists
+  external_id = "REPLACE_ME"                  # keeps the current login as well
+
+  # Only if the setup screen shows other values:
+  # vault_issuer_url = "https://oidc.raysecurity.io/v1/identity/oidc"
+  # vault_audience   = "raysecurity-aws"
+}
+```
+
+- Keep `external_id` until Ray Security confirms that your scans log in through Vault. Removing it turns the
+  current login off.
+- The module creates an IAM OIDC provider for the issuer URL. AWS allows one per URL in an account. If the
+  account already has it, for example from another copy of this module, set `reuse_vault_oidc_provider = true`.
+  That provider must exist before you apply, so apply the copy that creates it first. It must list the audience.
+  Removing it breaks every role that trusts it, also when `terraform destroy` or an empty `wiper_names` does so.
+  Set it only for a provider made elsewhere: turning it on for the one this configuration created deletes it.
+- A role accepts a token only if both the audience and the wiper name match. Apply again when the list of
+  wipers changes.
+
 ## Update or remove
 
 Terraform needs its state to change or remove what it created. With the S3 backend, any folder with the same
@@ -239,14 +273,19 @@ terraform destroy
 | `AWS account ID not allowed: <id>` | Signed in to a different account than `allowed_account_ids` | Sign in to the account in `main.tf`, run again. Nothing was changed |
 | `Unsupported Terraform Core version` | Terraform is older than 1.11 | Install 1.11 or later (step 1) |
 | `EntityAlreadyExists` on `terraform apply` | The role exists but is missing from the state, for example after an apply under the wrong account | `terraform import 'module.ray_security.module.role[0].aws_iam_role.this' RaySecurityRole`, then apply again |
+| `EntityAlreadyExists` on the OIDC provider | The account already has a provider for the issuer URL | Set `reuse_vault_oidc_provider = true`, apply again |
 
 ## Inputs
 
 | Name | Description | Default |
 |---|---|---|
-| `external_id` | External ID from the Ray Security S3 setup screen | required |
+| `external_id` | External ID from the Ray Security S3 setup screen; when set, the Ray Security AWS account can assume the roles. Required unless `wiper_names` is set | `null` |
+| `wiper_names` | wiper names from the setup screen; when set, the roles trust Vault tokens for these names. Exact names, no wildcards | `[]` |
+| `vault_issuer_url` | issuer URL of Ray Security's Vault | `https://oidc.raysecurity.io/v1/identity/oidc` |
+| `vault_audience` | audience of the Vault tokens | `raysecurity-aws` |
+| `reuse_vault_oidc_provider` | use the OIDC provider the account already has for the issuer URL | `false` |
 | `account_id` | account this configuration is for; plan fails under other credentials | `null` (no check) |
-| `trusted_account_arn` | AWS principal allowed to assume the roles; change only if the setup screen shows another | `arn:aws:iam::992382604000:root` |
+| `trusted_account_arn` | AWS principal allowed to assume the roles, used only with `external_id`; change only if the setup screen shows another | `arn:aws:iam::992382604000:root` |
 | `enable_s3` | create the S3 scanning role | `true` |
 | `role_name` | name of the S3 scanning role | `RaySecurityRole` |
 | `s3_bucket_names` | buckets Ray Security may read; empty = all | `[]` |
@@ -270,7 +309,7 @@ terraform destroy
 
 | Module | Creates |
 |---|---|
-| [`modules/role`](modules/role) | an IAM role that trusts the Ray Security AWS account with your External ID |
+| [`modules/role`](modules/role) | an IAM role that trusts the Ray Security AWS account with your External ID, Vault tokens for named wipers, or both |
 | [`modules/s3-access`](modules/s3-access) | the read-only inline policy for S3, KMS, IAM, CloudTrail, AWS Config and Access Analyzer, and the opt-in remediation policy |
 | [`modules/identity-center-access`](modules/identity-center-access) | the read-only inline policy for Identity Store, SSO Admin and Organizations |
 | [`modules/access-analyzer`](modules/access-analyzer) | an account-internal analyzer per region, analyzing S3 buckets only |
